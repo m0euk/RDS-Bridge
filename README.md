@@ -3,7 +3,7 @@
 **A single-file, browser-based FM RDS decoder.** Download one `index.html`, double-click it, and decode
 RDS from an SDRplay receiver (via SDRConnect) or a networked SDR — no install, no server, no build step.
 
-> Current release: **0.12.1-beta** · MIT licence · [rdsbridge.com](https://rdsbridge.com) ·
+> Current release: **0.12.2-beta** · MIT licence · [rdsbridge.com](https://rdsbridge.com) ·
 > [Discord](https://discord.gg/dNuqXhVyPt) · `info@rdsbridge.com`
 
 RDS Bridge is a complete FM broadcast RDS decoder that runs entirely in your browser from a local file. It
@@ -138,6 +138,9 @@ names, folder names, locations, serial numbers or anything from your DX log.
 - **An SDR source**, most commonly an **SDRplay receiver** (any model except the original RSP1) running
   **SDRConnect 1.0.6 or later** with its WebSocket API enabled (port 5454). Other SDRs work via the
   [helper](#networked-sdrs--the-helper).
+- **On SDRConnect 1.0.11 or later, use RDS Bridge 0.12.2 or later.** Earlier Bridge releases send one message
+  that SDRConnect 1.0.12 refuses (1.0.11 is likely the same, but unconfirmed): it closes the connection the
+  moment Bridge connects, and the log shows "connected." and "connection closed" in the same second.
 - That's it — RDS Bridge is one `index.html` you run locally. Nothing is installed and nothing is uploaded;
   it runs on your machine and talks only to your SDR.
 
@@ -147,7 +150,10 @@ names, folder names, locations, serial numbers or anything from your DX log.
 
 1. Download **`index.html`** from the [Releases](https://github.com/m0euk/RDS-Bridge/releases) page.
 2. Double-click it — it opens in your browser from `file://`. (Use a Chromium browser.)
-3. Start **SDRConnect** with your SDRplay receiver and a device started, and enable its WebSocket API.
+3. Start **SDRConnect** with your SDRplay receiver and a device started, and enable its WebSocket API. In
+   SDRConnect 1.0.11 and later that is **Preferences → Connections → WebSocket server**; leave **Use TLS** and
+   **Require authentication** under *WebSocket security* switched **off**, because RDS Bridge does not support
+   either yet.
 4. In RDS Bridge, press **Connect**, then **Start**. Tune by clicking the waterfall or typing a frequency,
    and watch the RDS decode.
 
