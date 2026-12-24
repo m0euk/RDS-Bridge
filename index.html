@@ -2137,19 +2137,34 @@ function feedIQ(ab){                                  // route one raw block to 
 
 function clearRdsUI(){els.psName.textContent="········";els.piCode.textContent="—";els.piCountry.textContent="";els.ptyName.textContent="—";els.rtText.textContent="—";els.ctTime.textContent="—";els.afList.innerHTML="";els.afCount.textContent="0";_afKey=null;if(typeof afOverflow==="function")afOverflow();if(typeof clear57k==="function")clear57k();}
 
-function connect(){var url=els.wsUrl.value.trim();log("ok","connecting to "+url+" …");setPill("idle","connecting");
+var wsOpenedAt=0, wsUserClose=false;   /* 0.12.2-cand.1: onclose explains a close only when the user did not ask for it */
+function connect(){var url=els.wsUrl.value.trim();wsOpenedAt=0;wsUserClose=false;log("ok","connecting to "+url+" …");setPill("idle","connecting");
   try{ws=new WebSocket(url);}catch(e){log("err","bad URL");setPill("error","error");return;}
   ws.binaryType="arraybuffer";
-  ws.onopen=function(){log("ok","connected.");setPill("open","linked");
+  ws.onopen=function(){wsOpenedAt=Date.now();log("ok","connected.");setPill("open","linked");
     els.btnConnect.disabled=true;els.btnDisconnect.disabled=false;els.btnStart.disabled=false;
     shReset();   /* 0.10.5-cand.1: telemetry is per-connection — never let counters span a reconnect */
-    enable("rds_stream_enable",true);setProp("rds_enable","true");
+    /* 0.12.2-cand.1: rds_stream_enable REMOVED. It was never in SDRconnect's published API (not in 1.0.3 or
+       1.0.4) and older builds silently ignored it. SDRconnect 1.0.12 (API 1.0.4) closes the socket on it with
+       code 1000, reason "Error" — confirmed by a user console test 22-Dec-2026: api_version answered "1.0.4",
+       then the connection closed the moment rds_stream_enable was sent. Nothing in Bridge depended on it.
+       Rule: send only event types and properties in the published table. */
+    setProp("rds_enable","true");
     ["api_version","valid_devices","active_device","valid_antennas","active_antenna","device_sample_rate","device_center_frequency","device_vfo_frequency","signal_snr","can_control","spectrum_base","spectrum_ref_level"].forEach(getProp);
     try{ if(localStorage.getItem("rdsb.wfOn")==="1" && !wfOn && typeof wfStart==="function") wfStart(); }catch(e){}   /* 0.3.5: re-enable the RF waterfall if it was on last session — survives reload and reconnect */ };
   ws.onmessage=function(ev){if(typeof ev.data==="string")handleJSON(ev.data);else handleBinary(ev.data);};
   ws.onerror=function(){log("err","websocket error.");setPill("error","error");};
-  ws.onclose=function(){ gOverload=false; ovlSync();log("rx","connection closed");teardown();};}
-function disconnect(){if(ws){try{enable("iq_stream_enable",false);}catch(_){}ws.close();}}
+  ws.onclose=function(ev){ gOverload=false; ovlSync();
+    /* 0.12.2-cand.1: say WHY. A bare "connection closed" hid a protocol rejection for a whole support round. */
+    var code=ev&&ev.code, why=(ev&&ev.reason)?String(ev.reason):"";
+    log("rx","connection closed (code "+(code==null?"?":code)+(why?", reason \u201c"+why+"\u201d":"")+")");
+    if(wsUserClose){}
+    else if(wsOpenedAt && (Date.now()-wsOpenedAt)<3000)
+      log("err","SDRConnect closed the connection straight after accepting it"+(why?" and gave the reason \u201c"+why+"\u201d":"")+". That usually means it refused something RDS Bridge sent. Please export this log and send it to info@rdsbridge.com with your SDRConnect version.");
+    else if(!wsOpenedAt)
+      log("err","could not reach SDRConnect at that address. Check SDRConnect is running, that Preferences \u2192 WebSocket server is on, and that \u201cUse TLS\u201d is off.");
+    wsOpenedAt=0; wsUserClose=false; teardown();};}
+function disconnect(){if(ws){wsUserClose=true;try{enable("iq_stream_enable",false);}catch(_){}ws.close();}}
 function teardown(){streaming=false;audioStop(true);
   if(!fileSource)wfStop(true);   // 0.5.4: teardown owns the LIVE session only. ws.onclose fires async after ws.close(); if the user has already switched to file mode the waterfall is file-fed — a late teardown must not stop it (fixed the intermittent frozen-waterfall after live→disconnect→IQ).
   ws=null;setPill("idle","offline");els.btnConnect.disabled=false;els.btnDisconnect.disabled=true;els.btnStart.disabled=true;els.btnStop.disabled=true;if(worker)worker.postMessage({type:"stop"});
@@ -5842,7 +5857,7 @@ els.btnExpand.onclick=function(){ setView(prevFullView||"normal"); };   // slimb
    diagnostic (IQ test harness, soft/blind read-outs, low-level decoder switches)
    is tagged .adv-only and revealed only in advanced mode. Enable via the header
    toggle or by opening the app with ?dev=1 in the URL. */
-var VERSION="0.12.1-beta";
+var VERSION="0.12.2-beta";
 var BUILD="";   /* pre-sign-off candidate id — bump every staged build so test logs identify themselves; cleared to "" when VERSION bumps at release */
 var REPO_URL="https://github.com/m0euk/RDS-Bridge";
 /* ── 0.8.7: DX mode. NOT a decode change and NOT a sacred-path change — the worker already commits a
@@ -5937,6 +5952,11 @@ try{ var sp=new URLSearchParams(location.search); if(sp.get("dev")==="1"||sp.get
 
 /* ── help overlay: Guide / How it works / Changelog ── */
 var CHANGELOG=[
+  {v:"0.12.2-beta", d:"Dec 2026", beta:true, notes:[
+    "Fixed: RDS Bridge could not stay connected to SDRConnect 1.0.12, and probably 1.0.11. The log showed \u201cconnected.\u201d and then \u201cconnection closed\u201d in the same second, every time, and no setting in SDRConnect or Bridge made any difference. On connecting, Bridge sent one message, rds_stream_enable, that has never been part of SDRConnect\u2019s published API. Earlier versions of SDRConnect ignored it; 1.0.12 closes the connection when it arrives. Bridge no longer sends it. RDS is still switched on in SDRConnect through rds_enable, the published setting, so nothing you see changes.",
+    "Changed: when the connection to SDRConnect closes, the log now says why. It shows the code and reason SDRConnect gave, and if SDRConnect hung up straight after accepting the connection, or could not be reached at all, it says so in plain words and tells you what to check. Pressing Disconnect yourself is not reported as a fault.",
+    "If you are on SDRConnect 1.0.10 or earlier, nothing changes for you; this release works with those versions exactly as 0.12.1 did."
+  ]},
   {v:"0.12.1-beta", d:"Aug 2026", beta:true, notes:[
     "Fixed: pressing Save Settings From Radio on an antenna port cleared that port\u2019s \u201cInclude in scan rotation\u201d tick. Saving re-reads the radio and rebuilds the port\u2019s record, carrying across the things you typed yourself \u2014 the port name and the IF note \u2014 but the rotation tick was not among them, so it was quietly dropped and the port stopped taking its turn in a scan. Nothing in the scan output looked wrong; the port simply never came up. Your saved ports and names are unaffected by this update, but if you saved settings on a port after ticking it, re-open Antenna settings and check the tick is still there."
   ]},
