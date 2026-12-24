@@ -3,6 +3,56 @@
 RDS Bridge — browser-based FM RDS decoder for SDRplay via SDRConnect.
 All notable changes per release. Dates are release month; every 0.x is a beta.
 
+## 0.12.2-beta — Dec 2026
+
+**RDS Bridge works with SDRConnect 1.0.12 again.** Since SDRplay's December update, Bridge connected and was
+disconnected in the same second, every time. Shell-only; the decode path is untouched.
+
+### Fixed
+
+- **Bridge could not stay connected to SDRConnect 1.0.12, and probably 1.0.11.** The log showed
+  "connected." followed at once by "connection closed", and nothing a user could change in SDRConnect or
+  Bridge made any difference. On every connect, Bridge sent one message — `rds_stream_enable` — that has
+  never been part of SDRConnect's published WebSocket API. SDRConnect up to 1.0.10 ignored it. 1.0.12 (API
+  1.0.4) closes the connection the moment it arrives, with code 1000 and the reason "Error". Confirmed with an
+  affected user's console test: `api_version` answered `1.0.4`, property updates flowed normally, and the
+  connection closed exactly when that message was sent. Bridge no longer sends it. RDS is still switched on in
+  SDRConnect through `rds_enable`, which is published and was always sent alongside it, so nothing you see
+  changes.
+- **If you are on SDRConnect 1.0.10 or earlier, nothing changes for you.** This release was tested against
+  1.0.10 on the bench and against 1.0.12 by the user who reported the fault.
+
+### Changed
+
+- **When the connection to SDRConnect closes, the log now says why.** It shows the code and reason SDRConnect
+  gave. If SDRConnect hung up straight after accepting the connection, the log says so and asks for the
+  exported log; if it could not be reached at all, the log says what to check — that SDRConnect is running,
+  that its WebSocket server is on, and that **Use TLS** is off. Pressing **Disconnect** yourself is not
+  reported as a fault. Through 0.12.1 the log said only "connection closed", which is why this fault took a
+  console test to diagnose rather than a glance at the log.
+
+### Notes
+
+- The decode workers are byte-identical to 0.8.8-beta. This is a shell-only release.
+- `rds-bridge-helper` is unchanged at **0.9.2-beta**. The same binaries are re-attached, so a user who
+  downloads this release still finds a matched pair at the latest tag:
+  `rds-bridge-helper-0.9.2-beta-windows-amd64.exe`, `rds-bridge-helper-0.9.2-beta-darwin-arm64`,
+  `rds-bridge-helper-0.9.2-beta-darwin-amd64`, `rds-bridge-helper-0.9.2-beta-linux-amd64`, plus
+  `RDS-Bridge-Helper-0.9.2-beta-macos-app.zip`. The helper's remote-SDRConnect lane was checked and is
+  not affected: it sends only published names (`selected_device`, `get_property`, `set_property`,
+  `device_stream_enable`, `iq_stream_enable`) and never sent `rds_stream_enable`.
+- **SDRConnect 1.0.11 added TLS and a username/password option to its WebSocket server** (Preferences →
+  Connections → WebSocket security). RDS Bridge supports neither yet, so both must be left **off**. Both are
+  off by default.
+- New suite `apinames_test.js` (64 checks): every message name Bridge sends is checked against SDRplay's
+  published API 1.0.4, every runtime-built name must have been audited, and the real shell is driven against a
+  mock SDRConnect that closes on unpublished names exactly as 1.0.12 does. It fails eight checks against
+  0.12.1 and reproduces the user's report. Six deliberately broken builds were used to prove it catches the
+  fault. 1,453 checks across eighteen suites. The `test/README.md` total, which had read 1,140 for several
+  releases, is corrected to the runner's figure.
+
+---
+
 ## 0.12.1-beta — Aug 2026
 
 **Saving an antenna's settings no longer clears its place in the scan rotation.** A one-line fault in
